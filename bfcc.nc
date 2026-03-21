@@ -1544,3 +1544,5 @@ fn main() {
     io.println("[done]     {out_path}")
     io.println("           {str(src.len)} bf -> {str(ops.len)} ir -> {str(code.len)} bytes machine code")
 }
+
+main()
