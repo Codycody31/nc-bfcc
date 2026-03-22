@@ -3,6 +3,7 @@ import "std/cli"
 import "std/os"
 import "std/fmt"
 import "std/conv"
+import "std/path"
 
 // ============================================================
 //  Memory layout:
@@ -1497,7 +1498,7 @@ fn main() {
 
     str file_path = r.args[0]
 
-    mut str out_path = "a.out"
+    mut str out_path = path.stem(file_path) <> ".out"
     str? opt_out = cli.get(r, "output")
     if { opt_out != none -> { out_path = str(opt_out) } _ -> {} }
 
