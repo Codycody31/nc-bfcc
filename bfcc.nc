@@ -30,18 +30,17 @@ enum Op {
 
 // ---- Strip non-BF bytes ----
 fn is_bf(byte b) -> bool {
-    if b {
-        byte(0x3E) -> { return true }
-        byte(0x3C) -> { return true }
-        byte(0x2B) -> { return true }
-        byte(0x2D) -> { return true }
-        byte(0x2E) -> { return true }
-        byte(0x2C) -> { return true }
-        byte(0x5B) -> { return true }
-        byte(0x5D) -> { return true }
-        _          -> { return false }
+    return if b {
+        byte(0x3E) -> { true }
+        byte(0x3C) -> { true }
+        byte(0x2B) -> { true }
+        byte(0x2D) -> { true }
+        byte(0x2E) -> { true }
+        byte(0x2C) -> { true }
+        byte(0x5B) -> { true }
+        byte(0x5D) -> { true }
+        _          -> { false }
     }
-    return false
 }
 
 fn strip_source(byte[] raw) -> byte[] {
@@ -869,9 +868,11 @@ struct CodeBuf {
         return CodeBuf{.data = io.buffer(capacity), .pos = 0}
     }
 
-    mut fn b(self, int val) {
-        self.data[self.pos] = byte(val)
-        self.pos = self.pos + 1
+    mut fn b(self, int[] val...) {
+        for v in val {
+            self.data[self.pos] = byte(val[v])
+            self.pos = self.pos + 1
+        }
     }
 
     mut fn emit_le32(self, int val) {
@@ -906,19 +907,19 @@ struct CodeBuf {
     }
 
     mut fn emit_cmp_cell_zero(self) {
-        self.b(0x41)  self.b(0x80)  self.b(0x3C)  self.b(0x24)  self.b(0x00)
+        self.b(0x41, 0x80, 0x3C, 0x24, 0x00)
     }
 
     mut fn emit_load_al_cell(self, int offset) {
         if {
             offset == 0 -> {
-                self.b(0x41)  self.b(0x8A)  self.b(0x04)  self.b(0x24)
+                self.b(0x41, 0x8A, 0x04, 0x24)
             }
             offset >= 0 - 128 and offset < 128 -> {
-                self.b(0x41)  self.b(0x8A)  self.b(0x44)  self.b(0x24)  self.b(offset & 0xFF)
+                self.b(0x41, 0x8A, 0x44, 0x24, offset & 0xFF)
             }
             _ -> {
-                self.b(0x41)  self.b(0x8A)  self.b(0x84)  self.b(0x24)
+                self.b(0x41, 0x8A, 0x84, 0x24)
                 self.emit_le32(offset)
             }
         }
@@ -927,13 +928,13 @@ struct CodeBuf {
     mut fn emit_store_al_cell(self, int offset) {
         if {
             offset == 0 -> {
-                self.b(0x41)  self.b(0x88)  self.b(0x04)  self.b(0x24)
+                self.b(0x41, 0x88, 0x04, 0x24)
             }
             offset >= 0 - 128 and offset < 128 -> {
-                self.b(0x41)  self.b(0x88)  self.b(0x44)  self.b(0x24)  self.b(offset & 0xFF)
+                self.b(0x41, 0x88, 0x44, 0x24, offset & 0xFF)
             }
             _ -> {
-                self.b(0x41)  self.b(0x88)  self.b(0x84)  self.b(0x24)
+                self.b(0x41, 0x88, 0x84, 0x24)
                 self.emit_le32(offset)
             }
         }
@@ -942,19 +943,19 @@ struct CodeBuf {
     mut fn emit_jnz_back(self, int target) {
         int off8 = target - (self.pos + 2)
         if { off8 >= 0 - 128 and off8 < 128 -> {
-            self.b(0x75)  self.b(off8 & 0xFF)
+            self.b(0x75, off8 & 0xFF)
             return
         } _ -> {} }
 
         int off32 = target - (self.pos + 6)
-        self.b(0x0F)  self.b(0x85)
+        self.b(0x0F, 0x85)
         self.emit_le32(off32)
     }
 
     mut fn emit_jmp_back(self, int target) {
         int off8 = target - (self.pos + 2)
         if { off8 >= 0 - 128 and off8 < 128 -> {
-            self.b(0xEB)  self.b(off8 & 0xFF)
+            self.b(0xEB, off8 & 0xFF)
             return
         } _ -> {} }
 
@@ -966,36 +967,36 @@ struct CodeBuf {
     mut fn emit_move_ptr(self, int n) {
         if {
             n > 0 and n < 128 -> {
-                self.b(0x49)  self.b(0x83)  self.b(0xC4)  self.b(n)
+                self.b(0x49, 0x83, 0xC4, n)
             }
             n < 0 and n > 0 - 128 -> {
-                self.b(0x49)  self.b(0x83)  self.b(0xEC)  self.b(0 - n)
+                self.b(0x49, 0x83, 0xEC, 0 - n)
             }
             n > 0 -> {
-                self.b(0x49)  self.b(0x81)  self.b(0xC4)
+                self.b(0x49, 0x81, 0xC4)
                 self.emit_le32(n)
             }
             _ -> {
-                self.b(0x49)  self.b(0x81)  self.b(0xEC)
+                self.b(0x49, 0x81, 0xEC)
                 self.emit_le32(0 - n)
             }
         }
     }
 
     mut fn emit_flush_out_unchecked(self) {
-        self.b(0xB8)  self.b(0x01)  self.b(0x00)  self.b(0x00)  self.b(0x00)
-        self.b(0xBF)  self.b(0x01)  self.b(0x00)  self.b(0x00)  self.b(0x00)
-        self.b(0x4C)  self.b(0x89)  self.b(0xEE)
-        self.b(0x89)  self.b(0xDA)
-        self.b(0x0F)  self.b(0x05)
-        self.b(0x31)  self.b(0xDB)
-        self.b(0x4D)  self.b(0x89)  self.b(0xEF)
+        self.b(0xB8, 0x01, 0x00, 0x00, 0x00)
+        self.b(0xBF, 0x01, 0x00, 0x00, 0x00)
+        self.b(0x4C, 0x89, 0xEE)
+        self.b(0x89, 0xDA)
+        self.b(0x0F, 0x05)
+        self.b(0x31, 0xDB)
+        self.b(0x4D, 0x89, 0xEF)
     }
 
     mut fn emit_flush_out_if_pending(self) {
-        self.b(0x83)  self.b(0xFB)  self.b(0x00)
+        self.b(0x83, 0xFB, 0x00)
         int jz_pos = self.pos
-        self.b(0x74)  self.b(0x00)
+        self.b(0x74, 0x00)
         self.emit_flush_out_unchecked()
         int done_pos = self.pos
         self.patch_rel8(jz_pos + 1, done_pos - (jz_pos + 2))
@@ -1003,14 +1004,14 @@ struct CodeBuf {
 
     mut fn emit_output_at(self, int offset) {
         self.emit_load_al_cell(offset)
-        self.b(0x41)  self.b(0x88)  self.b(0x07)
-        self.b(0x49)  self.b(0xFF)  self.b(0xC7)
-        self.b(0xFF)  self.b(0xC3)
-        self.b(0x81)  self.b(0xFB)
+        self.b(0x41, 0x88, 0x07)
+        self.b(0x49, 0xFF, 0xC7)
+        self.b(0xFF, 0xC3)
+        self.b(0x81, 0xFB)
         self.emit_le32(4096)
 
         int jne_pos = self.pos
-        self.b(0x75)  self.b(0x00)
+        self.b(0x75, 0x00)
         self.emit_flush_out_unchecked()
         int done_pos = self.pos
         self.patch_rel8(jne_pos + 1, done_pos - (jne_pos + 2))
@@ -1019,27 +1020,27 @@ struct CodeBuf {
     mut fn emit_accept_at(self, int offset) {
         self.emit_flush_out_if_pending()
 
-        self.b(0x41)  self.b(0x83)  self.b(0xF8)  self.b(0x00)
+        self.b(0x41, 0x83, 0xF8, 0x00)
         int jne_have_pos = self.pos
-        self.b(0x75)  self.b(0x00)
+        self.b(0x75, 0x00)
 
-        self.b(0x31)  self.b(0xC0)
-        self.b(0x31)  self.b(0xFF)
-        self.b(0x4C)  self.b(0x89)  self.b(0xD6)
+        self.b(0x31, 0xC0)
+        self.b(0x31, 0xFF)
+        self.b(0x4C, 0x89, 0xD6)
         self.b(0xBA)
         self.emit_le32(4096)
-        self.b(0x0F)  self.b(0x05)
-        self.b(0x83)  self.b(0xF8)  self.b(0x00)
+        self.b(0x0F, 0x05)
+        self.b(0x83, 0xF8, 0x00)
         int jle_done_pos = self.pos
-        self.b(0x7E)  self.b(0x00)
-        self.b(0x41)  self.b(0x89)  self.b(0xC0)
-        self.b(0x4D)  self.b(0x89)  self.b(0xD6)
+        self.b(0x7E, 0x00)
+        self.b(0x41, 0x89, 0xC0)
+        self.b(0x4D, 0x89, 0xD6)
 
         int have_pos = self.pos
-        self.b(0x41)  self.b(0x8A)  self.b(0x06)
+        self.b(0x41, 0x8A, 0x06)
         self.emit_store_al_cell(offset)
-        self.b(0x49)  self.b(0xFF)  self.b(0xC6)
-        self.b(0x41)  self.b(0xFF)  self.b(0xC8)
+        self.b(0x49, 0xFF, 0xC6)
+        self.b(0x41, 0xFF, 0xC8)
 
         int done_pos = self.pos
         self.patch_rel8(jne_have_pos + 1, have_pos - (jne_have_pos + 2))
@@ -1052,13 +1053,13 @@ struct CodeBuf {
 
         if {
             offset == 0 -> {
-                self.b(0x41)  self.b(opcode)  self.b(0x04)  self.b(0x24)
+                self.b(0x41, 0x80, 0x04, 0x24)
             }
             offset >= 0 - 128 and offset < 128 -> {
-                self.b(0x41)  self.b(opcode)  self.b(0x44)  self.b(0x24)  self.b(offset & 0xFF)
+                self.b(0x41, 0x80, 0x44, 0x24, offset & 0xFF)
             }
             _ -> {
-                self.b(0x41)  self.b(opcode)  self.b(0x84)  self.b(0x24)
+                self.b(0x41, 0x80, 0x84, 0x24)
                 self.emit_le32(offset)
             }
         }
@@ -1071,13 +1072,13 @@ struct CodeBuf {
         if { d == 1 -> {
             if {
                 offset == 0 -> {
-                    self.b(0x41)  self.b(0xFE)  self.b(0x04)  self.b(0x24)
+                    self.b(0x41, 0xFE, 0x04, 0x24)
                 }
                 offset >= 0 - 128 and offset < 128 -> {
-                    self.b(0x41)  self.b(0xFE)  self.b(0x44)  self.b(0x24)  self.b(offset & 0xFF)
+                    self.b(0x41, 0xFE, 0x44, 0x24, offset & 0xFF)
                 }
                 _ -> {
-                    self.b(0x41)  self.b(0xFE)  self.b(0x84)  self.b(0x24)
+                    self.b(0x41, 0xFE, 0x84, 0x24)
                     self.emit_le32(offset)
                 }
             }
@@ -1087,13 +1088,13 @@ struct CodeBuf {
         if { d == 0 - 1 -> {
             if {
                 offset == 0 -> {
-                    self.b(0x41)  self.b(0xFE)  self.b(0x0C)  self.b(0x24)
+                    self.b(0x41, 0xFE, 0x0C, 0x24)
                 }
                 offset >= 0 - 128 and offset < 128 -> {
-                    self.b(0x41)  self.b(0xFE)  self.b(0x4C)  self.b(0x24)  self.b(offset & 0xFF)
+                    self.b(0x41, 0xFE, 0x4C, 0x24, offset & 0xFF)
                 }
                 _ -> {
-                    self.b(0x41)  self.b(0xFE)  self.b(0x8C)  self.b(0x24)
+                    self.b(0x41, 0xFE, 0x8C, 0x24)
                     self.emit_le32(offset)
                 }
             }
@@ -1107,23 +1108,23 @@ struct CodeBuf {
         if {
             offset == 0 -> {
                 if { is_sub -> {
-                    self.b(0x41)  self.b(0x80)  self.b(0x2C)  self.b(0x24)  self.b(imm)
+                    self.b(0x41, 0x80, 0x2C, 0x24, imm)
                 } _ -> {
-                    self.b(0x41)  self.b(0x80)  self.b(0x04)  self.b(0x24)  self.b(imm)
+                    self.b(0x41, 0x80, 0x04, 0x24, imm)
                 } }
             }
             offset >= 0 - 128 and offset < 128 -> {
                 if { is_sub -> {
-                    self.b(0x41)  self.b(0x80)  self.b(0x6C)  self.b(0x24)  self.b(offset & 0xFF)  self.b(imm)
+                    self.b(0x41, 0x80, 0x6C, 0x24, offset & 0xFF, imm)
                 } _ -> {
-                    self.b(0x41)  self.b(0x80)  self.b(0x44)  self.b(0x24)  self.b(offset & 0xFF)  self.b(imm)
+                    self.b(0x41, 0x80, 0x44, 0x24, offset & 0xFF, imm)
                 } }
             }
             _ -> {
                 if { is_sub -> {
-                    self.b(0x41)  self.b(0x80)  self.b(0xAC)  self.b(0x24)
+                    self.b(0x41, 0x80, 0xAC, 0x24)
                 } _ -> {
-                    self.b(0x41)  self.b(0x80)  self.b(0x84)  self.b(0x24)
+                    self.b(0x41, 0x80, 0x84, 0x24)
                 } }
                 self.emit_le32(offset)
                 self.b(imm)
@@ -1135,13 +1136,13 @@ struct CodeBuf {
         int imm = norm_u8(value)
         if {
             offset == 0 -> {
-                self.b(0x41)  self.b(0xC6)  self.b(0x04)  self.b(0x24)  self.b(imm)
+                self.b(0x41, 0xC6, 0x04, 0x24, imm)
             }
             offset >= 0 - 128 and offset < 128 -> {
-                self.b(0x41)  self.b(0xC6)  self.b(0x44)  self.b(0x24)  self.b(offset & 0xFF)  self.b(imm)
+                self.b(0x41, 0xC6, 0x44, 0x24, offset & 0xFF, imm)
             }
             _ -> {
-                self.b(0x41)  self.b(0xC6)  self.b(0x84)  self.b(0x24)
+                self.b(0x41, 0xC6, 0x84, 0x24)
                 self.emit_le32(offset)
                 self.b(imm)
             }
@@ -1152,7 +1153,7 @@ struct CodeBuf {
         int f = norm_delta(factor)
         if { f == 0 -> { return } _ -> {} }
 
-        self.b(0x41)  self.b(0x0F)  self.b(0xB6)  self.b(0x04)  self.b(0x24)
+        self.b(0x41, 0x0F, 0xB6, 0x04, 0x24)
 
         if {
             f == 1 -> {
@@ -1167,7 +1168,7 @@ struct CodeBuf {
         }
 
         // imul eax, eax, imm32
-        self.b(0x69)  self.b(0xC0)
+        self.b(0x69, 0xC0)
         self.emit_le32(f)
         self.emit_add_al_cell(offset, false)
     }
@@ -1217,18 +1218,18 @@ fn emit_code(Op[] ops) -> byte[] {
 
     // Preamble
     // r12 = tape ptr
-    code.b(0x49)  code.b(0xBC)
+    code.b(0x49, 0xBC)
     code.emit_le64(BSS_VADDR)
     // r13/r15 = out buffer base/current, ebx = out count
-    code.b(0x49)  code.b(0xBD)
+    code.b(0x49, 0xBD)
     code.emit_le64(OUT_BUF_VADDR)
-    code.b(0x4D)  code.b(0x89)  code.b(0xEF)
-    code.b(0x31)  code.b(0xDB)
+    code.b(0x4D, 0x89, 0xEF)
+    code.b(0x31, 0xDB)
     // r10/r14 = in buffer base/current, r8d = in remaining bytes
-    code.b(0x49)  code.b(0xBA)
+    code.b(0x49, 0xBA)
     code.emit_le64(IN_BUF_VADDR)
-    code.b(0x4D)  code.b(0x89)  code.b(0xD6)
-    code.b(0x45)  code.b(0x31)  code.b(0xC0)
+    code.b(0x4D, 0x89, 0xD6)
+    code.b(0x45, 0x31, 0xC0)
 
     for i in ops {
         Op op = ops[i]
@@ -1253,8 +1254,8 @@ fn emit_code(Op[] ops) -> byte[] {
             Op.Scan(step) -> {
                 code.emit_cmp_cell_zero()
                 int jz_pos = code.pos
-                code.b(0x0F)  code.b(0x84)
-                code.b(0x00)  code.b(0x00)  code.b(0x00)  code.b(0x00)
+                code.b(0x0F, 0x84)
+                code.b(0x00, 0x00, 0x00, 0x00)
 
                 int body_pos = code.pos
                 code.emit_move_ptr(step)
@@ -1295,8 +1296,8 @@ fn emit_code(Op[] ops) -> byte[] {
                 code.emit_cmp_cell_zero()
                 lstack[ltop] = code.pos
                 ltop = ltop + 1
-                code.b(0x0F)  code.b(0x84)
-                code.b(0x00)  code.b(0x00)  code.b(0x00)  code.b(0x00)
+                code.b(0x0F, 0x84)
+                code.b(0x00, 0x00, 0x00, 0x00)
             }
 
             Op.LoopEnd -> {
@@ -1330,9 +1331,9 @@ fn emit_code(Op[] ops) -> byte[] {
     code.emit_flush_out_if_pending()
 
     // Epilogue: sys_exit(0)
-    code.b(0xB8)  code.b(0x3C)  code.b(0x00)  code.b(0x00)  code.b(0x00)
-    code.b(0x31)  code.b(0xFF)
-    code.b(0x0F)  code.b(0x05)
+    code.b(0xB8, 0x3C, 0x00, 0x00, 0x00)
+    code.b(0x31, 0xFF)
+    code.b(0x0F, 0x05)
 
     return code.finish()
 }
@@ -1472,7 +1473,7 @@ fn main() {
     mut cli.App app = cli.App.new("bfcc", "0.0.1")
     app.description = "Brainf*ck to ELF64 native compiler (x86-64, Linux)"
     app.add_arg(cli.required_arg("file", "Path to .bf/.b source file"))
-    app.add_flag(cli.flag("output", "o", "Output binary path (default: a.out)"))
+    app.add_flag(cli.flag("output", "o", "Output binary path (default: <input-stem>.out)"))
 
     cli.Result r = app.parse()
 
